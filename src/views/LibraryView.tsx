@@ -43,7 +43,7 @@ function formatDuration(seconds?: number): string {
 }
 
 export const LibraryView: React.FC = () => {
-  const { openAlbum, openArtist, goToView, setFocus } = useSpatialNav();
+  const { openAlbum, openArtist, setFocus, libraryTab, setLibraryTab } = useSpatialNav();
   const { playAlbum, playTrack, playTracks, currentTrack, playbackStatus } = usePlayer();
   const {
     albums: serverAlbums,
@@ -52,10 +52,20 @@ export const LibraryView: React.FC = () => {
     audiobooks: serverAudiobooks,
     podcasts: serverPodcasts,
     refreshPlaylists,
+    loadAlbumsByLetter,
+    loadingAlbumLetter,
+    loadArtistsByLetter,
+    loadingArtistLetter,
     config,
   } = useServer();
 
-  const [activeTab, setActiveTab] = useState<LibraryTab>('albums');
+  const activeTab = (libraryTab as LibraryTab) || 'albums';
+  const setActiveTab = useCallback(
+    (tab: LibraryTab) => {
+      setLibraryTab(tab);
+    },
+    [setLibraryTab]
+  );
   const [sortOption, setSortOption] = useState<string>('Title (A-Z)');
   const [activeLetter, setActiveLetter] = useState<string>('A');
   const [isSyncingPlaylists, setIsSyncingPlaylists] = useState<boolean>(false);
@@ -119,12 +129,47 @@ export const LibraryView: React.FC = () => {
     });
   }, [sortedAlbums, sortOption, activeLetter]);
 
+  const sortedArtists = useMemo(() => {
+    return [...artists].sort((a, b) => a.name.localeCompare(b.name));
+  }, [artists]);
+
+  const filteredArtists = useMemo(() => {
+    return sortedArtists.filter((artist) => getInitialLetter(artist.name) === activeLetter);
+  }, [sortedArtists, activeLetter]);
+
   const handleSelectLetter = useCallback((letter: string) => {
     setActiveLetter(letter);
   }, []);
 
+  // Load albums or artists for the active letter on the fly (debounced for rapid D-pad scrolling)
+  useEffect(() => {
+    if (!activeLetter) return;
+    if (activeTab !== 'albums' && activeTab !== 'artists') return;
+    const timer = setTimeout(() => {
+      if (activeTab === 'albums') {
+        loadAlbumsByLetter(activeLetter);
+      } else if (activeTab === 'artists') {
+        loadArtistsByLetter(activeLetter);
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [activeTab, activeLetter, loadAlbumsByLetter, loadArtistsByLetter]);
+
   const handleEscapeLeftFromRail = useCallback(
     (_letter: string) => {
+      if (activeTab === 'artists') {
+        if (filteredArtists.length > 0) {
+          setFocus(`library-artist-${filteredArtists[0].id}`);
+          return;
+        }
+        if (sortedArtists.length > 0) {
+          setFocus(`library-artist-${sortedArtists[0].id}`);
+          return;
+        }
+        setFocus('library-tab-artists');
+        return;
+      }
+
       if (filteredAlbums.length > 0) {
         setFocus(`library-card-${filteredAlbums[0].id}`);
         return;
@@ -135,7 +180,7 @@ export const LibraryView: React.FC = () => {
       }
       setFocus('library-tab-albums');
     },
-    [filteredAlbums, sortedAlbums, setFocus]
+    [activeTab, filteredArtists, sortedArtists, filteredAlbums, sortedAlbums, setFocus]
   );
 
   const tabs: Array<{ id: LibraryTab; label: string; icon: LucideIcon }> = [
@@ -148,9 +193,6 @@ export const LibraryView: React.FC = () => {
 
   const handleTabSelect = (tab: LibraryTab) => {
     setActiveTab(tab);
-    if (tab === 'artists') {
-      goToView('artists', undefined, true);
-    }
     setSelectedAudiobook(null);
     setSelectedPodcast(null);
   };
@@ -346,7 +388,11 @@ export const LibraryView: React.FC = () => {
 
                 {filteredAlbums.length === 0 ? (
                   <div className="flex flex-col items-center justify-center p-12 rounded-2xl bg-surface-container-low/60 border border-white/[0.04] text-center gap-2 my-4">
-                    <p className="text-sm text-on-surface-variant">No albums starting with '{activeLetter}'</p>
+                    <p className="text-sm text-on-surface-variant">
+                      {loadingAlbumLetter === activeLetter
+                        ? `Loading albums starting with '${activeLetter}'...`
+                        : `No albums starting with '${activeLetter}'`}
+                    </p>
                   </div>
                 ) : (
                   /* ~8-Column Widescreen TV Album Grid (Benchmark Invariant) */
@@ -447,7 +493,6 @@ export const LibraryView: React.FC = () => {
             <aside className="sticky top-6">
               <AlphabetRail
                 activeLetter={activeLetter}
-                availableLetters={availableLetters}
                 onSelectLetter={handleSelectLetter}
                 onEscapeLeft={handleEscapeLeftFromRail}
               />
@@ -457,7 +502,7 @@ export const LibraryView: React.FC = () => {
       )}
 
       {/* =========================================================================
-          TAB 2: ARTISTS (Aligned to 8-Column Benchmark Grid Density)
+          TAB 2: ARTISTS (Aligned to 8-Column Benchmark Grid Density + Alphabet Rail)
          ========================================================================= */}
       {activeTab === 'artists' && (
         artists.length === 0 ? (
@@ -471,56 +516,92 @@ export const LibraryView: React.FC = () => {
             </div>
           </section>
         ) : (
-          <section className="w-full" aria-label="Artists Library">
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3.5 w-full">
-              {artists.map((artist) => {
-                const focusId = `library-artist-${artist.id}`;
-                return (
-                  <Focusable
-                    key={artist.id}
-                    focusId={focusId}
-                    group="library-grid"
-                    className="rounded-xl cursor-pointer relative"
-                    onEnter={() => openArtist(artist.id)}
-                    onClick={() => openArtist(artist.id)}
-                  >
-                    {({ isFocused }) => (
-                      <article
-                        className={`group relative flex flex-col rounded-xl p-2.5 cursor-pointer h-full ${
-                          isFocused ? 'bg-surface-container-high z-10' : 'bg-surface-container-low hover:bg-surface-container-high'
-                        }`}
-                      >
-                        <div className="relative w-full aspect-square rounded-full overflow-hidden bg-surface-container-lowest mb-2 shadow-md border-2 border-white/[0.04]">
-                          <img
-                            alt={artist.name}
-                            className="w-full h-full object-cover"
-                            src={artist.artworkUrl}
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).src = './sonzra-mark.svg';
-                            }}
-                          />
-                        </div>
-                        <div className="relative flex flex-col pt-0.5 px-0.5 min-w-0">
-                          <h2
-                            className={`text-[15px] font-bold leading-tight truncate transition-colors ${
-                              isFocused ? 'text-secondary' : 'text-on-surface group-hover:text-primary'
-                            }`}
-                          >
-                            {artist.name}
-                          </h2>
-                          <div className="flex items-center justify-between text-outline text-[12px] mt-0.5">
-                            <span className="text-on-surface-variant font-mono">
-                              {artist.albumCount} {artist.albumCount === 1 ? 'Album' : 'Albums'}
-                            </span>
-                          </div>
-                        </div>
-                      </article>
-                    )}
-                  </Focusable>
-                );
-              })}
-            </div>
-          </section>
+          <div className="w-full grid grid-cols-[minmax(0,1fr)_auto] gap-6 items-start">
+            <section className="flex flex-col gap-8 min-w-0" aria-label="Artists Library">
+              <div className="flex flex-col gap-3">
+                {/* Section Letter Divider */}
+                <div className="flex items-center gap-3 border-b border-white/[0.06] pb-2">
+                  <span className="w-8 h-8 rounded-lg bg-surface-container-high text-secondary flex items-center justify-center font-bold text-lg font-mono">
+                    {activeLetter}
+                  </span>
+                  <span className="text-xs font-mono text-outline">
+                    {filteredArtists.length} {filteredArtists.length === 1 ? 'artist' : 'artists'}
+                  </span>
+                </div>
+
+                {filteredArtists.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center p-12 rounded-2xl bg-surface-container-low/60 border border-white/[0.04] text-center gap-2 my-4">
+                    <p className="text-sm text-on-surface-variant">
+                      {loadingArtistLetter === activeLetter
+                        ? `Loading artists starting with '${activeLetter}'...`
+                        : `No artists starting with '${activeLetter}'`}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3.5 w-full">
+                    {filteredArtists.map((artist, idx) => {
+                      const focusId = `library-artist-${artist.id}`;
+                      const isRightEdge = (idx + 1) % 8 === 0 || idx === filteredArtists.length - 1;
+                      return (
+                        <Focusable
+                          key={artist.id}
+                          focusId={focusId}
+                          group="library-grid"
+                          className="rounded-xl cursor-pointer relative"
+                          onEnter={() => openArtist(artist.id)}
+                          onClick={() => openArtist(artist.id)}
+                          onArrow={(direction) => {
+                            if (direction === 'right' && isRightEdge) {
+                              setFocus(`alpha-${activeLetter}`);
+                              return true;
+                            }
+                            return false;
+                          }}
+                        >
+                          {({ isFocused }) => (
+                            <article
+                              className={`group relative flex flex-col rounded-xl p-2.5 cursor-pointer h-full ${
+                                isFocused ? 'bg-surface-container-high z-10' : 'bg-surface-container-low hover:bg-surface-container-high'
+                              }`}
+                            >
+                              <div className="relative w-full aspect-square rounded-full overflow-hidden bg-surface-container-lowest mb-2 shadow-md border-2 border-white/[0.04]">
+                                <img
+                                  alt={artist.name}
+                                  className="w-full h-full object-cover"
+                                  src={artist.artworkUrl}
+                                  onError={(e) => {
+                                    (e.target as HTMLImageElement).src = './sonzra-mark.svg';
+                                  }}
+                                />
+                              </div>
+                              <div className="relative flex flex-col pt-0.5 px-0.5 min-w-0">
+                                <h2
+                                  className={`text-[15px] font-bold leading-tight truncate text-center transition-colors ${
+                                    isFocused ? 'text-secondary' : 'text-on-surface group-hover:text-primary'
+                                  }`}
+                                >
+                                  {artist.name}
+                                </h2>
+                              </div>
+                            </article>
+                          )}
+                        </Focusable>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Right Alphabet Rail */}
+            <aside className="sticky top-6">
+              <AlphabetRail
+                activeLetter={activeLetter}
+                onSelectLetter={handleSelectLetter}
+                onEscapeLeft={handleEscapeLeftFromRail}
+              />
+            </aside>
+          </div>
         )
       )}
 

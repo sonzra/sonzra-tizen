@@ -454,9 +454,11 @@ export const HomeView: React.FC = () => {
                       <span className="text-[13px] text-on-surface-variant truncate">
                         {album.artist}
                       </span>
-                      <span className="text-[11px] font-mono text-outline mt-1">
-                        {album.trackCount} {album.trackCount === 1 ? 'Track' : 'Tracks'}
-                      </span>
+                      {album.trackCount > 0 && (
+                        <span className="text-[11px] font-mono text-outline mt-1">
+                          {album.trackCount} {album.trackCount === 1 ? 'Track' : 'Tracks'}
+                        </span>
+                      )}
                     </div>
                   )}
                 </Focusable>

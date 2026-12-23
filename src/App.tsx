@@ -59,12 +59,16 @@ const MainLayout: React.FC = () => {
       {/* Main Viewport Container */}
       <div
         id="tv-main-scroll-container"
-        className={`relative z-10 w-full h-full overflow-y-auto ${
-          isNowPlaying ? 'p-8 xl:p-12' : 'pl-36 pr-12 pt-20 pb-64'
+        className={`relative z-10 w-full h-full ${
+          isNowPlaying
+            ? 'overflow-hidden px-20 py-16'
+            : 'overflow-y-auto pl-36 pr-12 pt-20 pb-64'
         }`}
         style={{ scrollPaddingBottom: '180px', scrollPaddingTop: '90px' }}
       >
-        <main className="w-full min-h-full">{renderActiveView()}</main>
+        <main className={isNowPlaying ? 'w-full h-full flex flex-col' : 'w-full min-h-full'}>
+          {renderActiveView()}
+        </main>
       </div>
 
       {/* Persistent Bottom Player Dock */}

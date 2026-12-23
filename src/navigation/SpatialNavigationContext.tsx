@@ -31,6 +31,8 @@ interface SpatialNavigationContextType {
   navigate: (direction: Direction) => void;
   activeView: ActiveView;
   viewParam: string | null;
+  libraryTab: string;
+  setLibraryTab: (tab: string) => void;
   openAlbum: (albumId: string) => void;
   openArtist: (artistId: string) => void;
   goToView: (view: ActiveView, param?: string, focusContent?: boolean) => void;
@@ -48,6 +50,7 @@ export const SpatialNavigationProvider: React.FC<{
 }> = ({ children, initialView = 'home', initialParam = null }) => {
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>(initialView);
+  const [libraryTab, setLibraryTab] = useState<string>('albums');
   const [viewParam, setViewParam] = useState<string | null>(initialParam);
   const [history, setHistory] = useState<NavigationHistoryItem[]>([]);
 
@@ -461,6 +464,8 @@ export const SpatialNavigationProvider: React.FC<{
         navigate,
         activeView,
         viewParam,
+        libraryTab,
+        setLibraryTab,
         openAlbum,
         openArtist,
         goToView,
