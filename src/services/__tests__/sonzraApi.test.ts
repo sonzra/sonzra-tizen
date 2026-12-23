@@ -187,4 +187,77 @@ describe('SonzraApiClient Media & Token URLs', () => {
     );
     expect(result).toBe(true);
   });
+
+  it('prefers /api/v1/library endpoints for playlists, audiobooks, and podcasts when authToken is set', async () => {
+    const mockFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => [],
+    } as any);
+
+    const client = new SonzraApiClient({
+      serverUrl: 'http://192.168.31.10:3000',
+      serverConnectionId: '11',
+      authToken: 'jwt-token',
+      demoMode: false,
+    });
+
+    await client.fetchPlaylists();
+    await client.fetchAudiobooks();
+    await client.fetchPodcasts();
+
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      1,
+      'http://192.168.31.10:3000/api/v1/library/playlists',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer jwt-token' }),
+      })
+    );
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      2,
+      'http://192.168.31.10:3000/api/v1/library/audiobooks',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer jwt-token' }),
+      })
+    );
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      3,
+      'http://192.168.31.10:3000/api/v1/library/podcasts',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer jwt-token' }),
+      })
+    );
+  });
+
+  it('falls back to /server_connections/:id endpoints when authToken is absent', async () => {
+    const mockFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => [],
+    } as any);
+
+    const client = new SonzraApiClient({
+      serverUrl: 'http://192.168.31.10:3000',
+      serverConnectionId: '11',
+      demoMode: false,
+    });
+
+    await client.fetchPlaylists();
+    await client.fetchAudiobooks();
+    await client.fetchPodcasts();
+
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      1,
+      'http://192.168.31.10:3000/server_connections/11/playlists',
+      expect.any(Object)
+    );
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      2,
+      'http://192.168.31.10:3000/server_connections/11/audiobooks',
+      expect.any(Object)
+    );
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      3,
+      'http://192.168.31.10:3000/server_connections/11/podcasts',
+      expect.any(Object)
+    );
+  });
 });
