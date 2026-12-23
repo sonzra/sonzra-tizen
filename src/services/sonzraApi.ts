@@ -509,6 +509,14 @@ export class SonzraApiClient {
     }
   }
 
+  private libraryEndpoint(resource: 'playlists' | 'audiobooks' | 'podcasts'): string {
+    const cleanUrl = this.config.serverUrl.replace(/\/$/, '');
+    if (this.config.authToken || !this.config.serverConnectionId) {
+      return `${cleanUrl}/api/v1/library/${resource}`;
+    }
+    return `${cleanUrl}/server_connections/${this.config.serverConnectionId}/${resource}`;
+  }
+
   async fetchPlaylists(): Promise<Playlist[]> {
     if (this.config.demoMode) {
       return MOCK_PLAYLISTS;
@@ -517,10 +525,7 @@ export class SonzraApiClient {
       return [];
     }
     try {
-      const cleanUrl = this.config.serverUrl.replace(/\/$/, '');
-      const endpoint = this.config.serverConnectionId
-        ? `${cleanUrl}/server_connections/${this.config.serverConnectionId}/playlists`
-        : `${cleanUrl}/api/v1/library/playlists`;
+      const endpoint = this.libraryEndpoint('playlists');
       const response = await fetch(endpoint, {
         headers: {
           Accept: 'application/json',
@@ -623,10 +628,7 @@ export class SonzraApiClient {
       return [];
     }
     try {
-      const cleanUrl = this.config.serverUrl.replace(/\/$/, '');
-      const endpoint = this.config.serverConnectionId
-        ? `${cleanUrl}/server_connections/${this.config.serverConnectionId}/audiobooks`
-        : `${cleanUrl}/api/v1/library/audiobooks`;
+      const endpoint = this.libraryEndpoint('audiobooks');
       const response = await fetch(endpoint, {
         headers: {
           Accept: 'application/json',
@@ -689,10 +691,7 @@ export class SonzraApiClient {
       return [];
     }
     try {
-      const cleanUrl = this.config.serverUrl.replace(/\/$/, '');
-      const endpoint = this.config.serverConnectionId
-        ? `${cleanUrl}/server_connections/${this.config.serverConnectionId}/podcasts`
-        : `${cleanUrl}/api/v1/library/podcasts`;
+      const endpoint = this.libraryEndpoint('podcasts');
       const response = await fetch(endpoint, {
         headers: {
           Accept: 'application/json',
