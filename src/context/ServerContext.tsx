@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Album, Artist, Audiobook, PodcastShow, Playlist, ServerConfig } from '../types/music';
 import { loadServerConfig, saveServerConfig } from '../services/storage';
 import { SonzraApiClient } from '../services/sonzraApi';
@@ -13,10 +13,14 @@ interface ServerContextType {
   audiobooks: Audiobook[];
   podcasts: PodcastShow[];
   loading: boolean;
+  loadingAlbumLetter: string | null;
+  loadingArtistLetter: string | null;
   refreshLibrary: () => Promise<void>;
   refreshPlaylists: () => Promise<void>;
   refreshAudiobooks: () => Promise<void>;
   refreshPodcasts: () => Promise<void>;
+  loadAlbumsByLetter: (letter: string) => Promise<void>;
+  loadArtistsByLetter: (letter: string) => Promise<void>;
   testConnection: (url: string, id: string) => Promise<{ success: boolean; message: string; latency?: number }>;
 }
 
@@ -30,6 +34,13 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [audiobooks, setAudiobooks] = useState<Audiobook[]>([]);
   const [podcasts, setPodcasts] = useState<PodcastShow[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadingAlbumLetter, setLoadingAlbumLetter] = useState<string | null>(null);
+  const [loadingArtistLetter, setLoadingArtistLetter] = useState<string | null>(null);
+
+  const loadedAlbumLettersRef = useRef<Set<string>>(new Set());
+  const inFlightAlbumLettersRef = useRef<Set<string>>(new Set());
+  const loadedArtistLettersRef = useRef<Set<string>>(new Set());
+  const inFlightArtistLettersRef = useRef<Set<string>>(new Set());
 
   const apiClient = useMemo(() => new SonzraApiClient(config), [config]);
 
@@ -71,6 +82,10 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const refreshLibrary = useCallback(async () => {
     setLoading(true);
+    loadedAlbumLettersRef.current.clear();
+    inFlightAlbumLettersRef.current.clear();
+    loadedArtistLettersRef.current.clear();
+    inFlightArtistLettersRef.current.clear();
     try {
       const results = await Promise.allSettled([
         apiClient.fetchAlbums(),
@@ -90,6 +105,66 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setLoading(false);
     }
   }, [apiClient]);
+
+  const loadAlbumsByLetter = useCallback(
+    async (letter: string) => {
+      const normalized = letter.trim().toUpperCase();
+      if (!normalized || loadedAlbumLettersRef.current.has(normalized) || inFlightAlbumLettersRef.current.has(normalized)) {
+        return;
+      }
+      inFlightAlbumLettersRef.current.add(normalized);
+      setLoadingAlbumLetter(normalized);
+      try {
+        const fetched = await apiClient.fetchAlbums(normalized);
+        loadedAlbumLettersRef.current.add(normalized);
+        if (fetched.length > 0) {
+          setAlbums((prev) => {
+            const byId = new Map(prev.map((a) => [a.id, a]));
+            for (const album of fetched) {
+              byId.set(album.id, album);
+            }
+            return Array.from(byId.values());
+          });
+        }
+      } catch (err) {
+        console.warn(`Failed to load albums for letter ${normalized}:`, err);
+      } finally {
+        inFlightAlbumLettersRef.current.delete(normalized);
+        setLoadingAlbumLetter((curr) => (curr === normalized ? null : curr));
+      }
+    },
+    [apiClient]
+  );
+
+  const loadArtistsByLetter = useCallback(
+    async (letter: string) => {
+      const normalized = letter.trim().toUpperCase();
+      if (!normalized || loadedArtistLettersRef.current.has(normalized) || inFlightArtistLettersRef.current.has(normalized)) {
+        return;
+      }
+      inFlightArtistLettersRef.current.add(normalized);
+      setLoadingArtistLetter(normalized);
+      try {
+        const fetched = await apiClient.fetchArtists(normalized);
+        loadedArtistLettersRef.current.add(normalized);
+        if (fetched.length > 0) {
+          setArtists((prev) => {
+            const byId = new Map(prev.map((a) => [a.id, a]));
+            for (const artist of fetched) {
+              byId.set(artist.id, artist);
+            }
+            return Array.from(byId.values());
+          });
+        }
+      } catch (err) {
+        console.warn(`Failed to load artists for letter ${normalized}:`, err);
+      } finally {
+        inFlightArtistLettersRef.current.delete(normalized);
+        setLoadingArtistLetter((curr) => (curr === normalized ? null : curr));
+      }
+    },
+    [apiClient]
+  );
 
   useEffect(() => {
     refreshLibrary();
@@ -114,10 +189,14 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         audiobooks,
         podcasts,
         loading,
+        loadingAlbumLetter,
+        loadingArtistLetter,
         refreshLibrary,
         refreshPlaylists,
         refreshAudiobooks,
         refreshPodcasts,
+        loadAlbumsByLetter,
+        loadArtistsByLetter,
         testConnection,
       }}
     >

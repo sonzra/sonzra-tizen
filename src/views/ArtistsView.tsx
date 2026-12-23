@@ -13,7 +13,7 @@ function getInitialLetter(name: string): string {
 }
 
 export const ArtistsView: React.FC = () => {
-  const { artists: serverArtists } = useServer();
+  const { artists: serverArtists, loadArtistsByLetter, loadingArtistLetter } = useServer();
   const { openArtist, setFocus } = useSpatialNav();
   const [activeLetter, setActiveLetter] = useState<string>('A');
 
@@ -50,6 +50,15 @@ export const ArtistsView: React.FC = () => {
   const handleSelectLetter = useCallback((letter: string) => {
     setActiveLetter(letter);
   }, []);
+
+  // Load artists for the active letter on the fly (debounced for rapid D-pad scrolling)
+  useEffect(() => {
+    if (!activeLetter) return;
+    const timer = setTimeout(() => {
+      loadArtistsByLetter(activeLetter);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [activeLetter, loadArtistsByLetter]);
 
   const handleEscapeLeftFromRail = useCallback(
     (_letter: string) => {
@@ -105,7 +114,11 @@ export const ArtistsView: React.FC = () => {
 
               {filteredArtists.length === 0 ? (
                 <div className="flex flex-col items-center justify-center p-12 rounded-2xl bg-surface-container-low/60 border border-white/[0.04] text-center gap-2 my-4">
-                  <p className="text-sm text-on-surface-variant">No artists starting with '{activeLetter}'</p>
+                  <p className="text-sm text-on-surface-variant">
+                    {loadingArtistLetter === activeLetter
+                      ? `Loading artists starting with '${activeLetter}'...`
+                      : `No artists starting with '${activeLetter}'`}
+                  </p>
                 </div>
               ) : (
                 /* ~8-Column Widescreen TV Artist Grid matching Albums Tab Density */
@@ -163,17 +176,12 @@ export const ArtistsView: React.FC = () => {
 
                             <div className="relative flex flex-col pt-0.5 px-0.5 min-w-0">
                               <h2
-                                className={`text-[15px] font-bold leading-tight truncate transition-colors ${
+                                className={`text-[15px] font-bold leading-tight truncate text-center transition-colors ${
                                   isFocused ? 'text-secondary' : 'text-on-surface group-hover:text-primary'
                                 }`}
                               >
                                 {artist.name}
                               </h2>
-                              <div className="flex items-center justify-between text-outline text-[12px] mt-0.5">
-                                <span className="text-on-surface-variant font-mono">
-                                  {artist.albumCount} {artist.albumCount === 1 ? 'Album' : 'Albums'}
-                                </span>
-                              </div>
                             </div>
                           </article>
                         )}
@@ -189,7 +197,6 @@ export const ArtistsView: React.FC = () => {
           <aside className="sticky top-6">
             <AlphabetRail
               activeLetter={activeLetter}
-              availableLetters={availableLetters}
               onSelectLetter={handleSelectLetter}
               onEscapeLeft={handleEscapeLeftFromRail}
             />

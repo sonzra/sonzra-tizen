@@ -54,6 +54,7 @@ describe('NowPlayingView Queue & Synchronized Lyrics', () => {
     vi.spyOn(PlayerContextModule, 'usePlayer').mockImplementation(() => ({
       currentTrack: mockTrack,
       queue: mockQueue,
+      history: [],
       currentIndex: 0,
       playbackStatus: 'playing',
       currentTime: 12,
@@ -95,15 +96,30 @@ describe('NowPlayingView Queue & Synchronized Lyrics', () => {
       );
     });
 
-    // Check queue container has redesigned semi-translucent backdrop without rigid border
+    // Check upper stage container has no rigid card box
     const queuePanel = document.querySelector('[data-testid="now-playing-right-panel"]');
     expect(queuePanel).not.toBeNull();
-    expect(queuePanel?.className).toContain('bg-surface-container-lowest/30');
+    expect(queuePanel?.className).not.toContain('bg-surface-container-lowest/30');
+    expect(queuePanel?.className).not.toContain('rounded-');
+
+    // Verify all 3 tabs exist: Up Next, Lyrics, View Full Queue List
+    expect(document.querySelector('[data-focus-id="np-tab-queue"]')).not.toBeNull();
+    expect(document.querySelector('[data-focus-id="np-tab-lyrics"]')).not.toBeNull();
+    const fullQueueTab = document.querySelector('[data-focus-id="np-tab-full-queue"]');
+    expect(fullQueueTab).not.toBeNull();
+
+    // Verify 5-card Coverflow current card is rendered by default in Up Next
+    expect(document.querySelector('[data-focus-id="np-carousel-current"]')).not.toBeNull();
 
     // Verify dummy spectrum visualizer box is completely removed
     expect(container.textContent).not.toContain('Animated Audio Spectrum Visualizer');
 
-    // Find queue track 6 (beyond 5 items)
+    // Switch to View Full Queue List tab
+    await act(async () => {
+      fullQueueTab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    // Find queue track 6 (beyond 5 items) in the compact single-column list
     const track6 = document.querySelector('[data-focus-id="np-queue-queue-track-7"]');
     expect(track6).not.toBeNull();
 
@@ -128,6 +144,7 @@ describe('NowPlayingView Queue & Synchronized Lyrics', () => {
     vi.spyOn(PlayerContextModule, 'usePlayer').mockImplementation(() => ({
       currentTrack: mockTrack,
       queue: mockQueue,
+      history: [],
       currentIndex: 0,
       playbackStatus: 'playing',
       currentTime: 12, // Active line should be line index 1 (start: 10 <= 12 < 25)
@@ -203,6 +220,7 @@ describe('NowPlayingView Queue & Synchronized Lyrics', () => {
     vi.spyOn(PlayerContextModule, 'usePlayer').mockImplementation(() => ({
       currentTrack: mockTrack,
       queue: mockQueue,
+      history: [],
       currentIndex: 0,
       playbackStatus: 'playing',
       currentTime: 12,

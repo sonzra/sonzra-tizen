@@ -251,18 +251,23 @@ test.describe('Library & Album Detail TV Remote Spatial Navigation E2E Suite', (
     await expectFocused(page, 'hero-resume');
   });
 
-  test('Flow 3.10: Navigate to ArtistsView, open ArtistDetailView and Back navigation', async ({ page }) => {
+  test('Flow 3.10: Switch to Artists tab in LibraryView, open ArtistDetailView and Back navigation', async ({ page }) => {
     // 1. From tab-albums, right to tab-artists
     await expectFocused(page, 'library-tab-albums');
     await pressRemote(page, 'ArrowRight');
     await expectFocused(page, 'library-tab-artists');
 
-    // 2. Press Enter to enter ArtistsView
+    // 2. Press Enter to switch to Artists tab inside LibraryView (tabs bar stays visible)
     await pressRemote(page, 'Enter');
-    await page.waitForSelector('[id^="tv-node-artist-card-"]', { timeout: 15000 });
+    await expectFocused(page, 'library-tab-artists');
+    await expect(page.locator('#tv-node-library-tab-albums')).toBeVisible();
+    await page.waitForSelector('[id^="tv-node-library-artist-"]', { timeout: 15000 });
+
+    // Descend into the Artists grid
+    await pressRemote(page, 'ArrowDown');
 
     // Wait for focus to settle on the first artist card
-    const focusedCard = page.locator('[id^="tv-node-artist-card-"].tv-focused');
+    const focusedCard = page.locator('[id^="tv-node-library-artist-"].tv-focused');
     await expect(focusedCard).toBeVisible({ timeout: 5000 });
     const artistCardId = (await focusedCard.getAttribute('id'))!.replace('tv-node-', '');
 
@@ -285,7 +290,7 @@ test.describe('Library & Album Detail TV Remote Spatial Navigation E2E Suite', (
     const returnedContent = page.locator('.tv-focused');
     await expect(returnedContent).toBeVisible();
 
-    // 7. Back/Return (Escape in browser) returns to ArtistsView and restores focus
+    // 7. Back/Return (Escape in browser) returns to LibraryView Artists tab and restores focus
     await pressRemote(page, 'Escape');
     await expectFocused(page, artistCardId);
   });

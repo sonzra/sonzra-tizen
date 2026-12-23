@@ -88,7 +88,19 @@ test.describe('Login & TV Remote Spatial Navigation E2E Suite', () => {
     // Server input field should now be visible
     const serverField = page.locator('#tv-node-signin-field-server');
     await expect(serverField).toBeVisible();
-    await expect(serverField).toContainText('http://192.168.31.139:3000');
+    await expect(serverField).toContainText('http://192.168.31.140:3000');
+
+    // Press Down to navigate directly into Server URL / Host field
+    await pressRemote(page, 'ArrowDown');
+    await expectFocused(page, 'signin-field-server');
+
+    // Press Enter to activate Server URL editing on Virtual Keyboard
+    await pressRemote(page, 'Enter');
+    await expect(page.locator('[aria-label="On-Screen Keyboard for Server URL"]')).toBeVisible();
+
+    // Press Down to reach keyboard row 0
+    await pressRemote(page, 'ArrowDown');
+    await expectFocused(page, 'kb-num-0');
   });
 
   test('Flow 1.5: Navigation to Password visibility toggle', async ({ page }) => {

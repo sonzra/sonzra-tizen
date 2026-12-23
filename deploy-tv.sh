@@ -2,7 +2,7 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TV_IP="192.168.31.189"
+TV_IP="192.168.31.234"
 TV_PORT="26101"
 TARGET_NAME="TQ65QN80FAUXXC"
 DIST_DIR="$SCRIPT_DIR/dist"

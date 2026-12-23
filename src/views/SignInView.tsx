@@ -265,7 +265,7 @@ export const SignInView: React.FC = () => {
               upId="signin-field-email"
               rightId="signin-btn-toggle-pw"
               leftId="signin-btn-demo"
-              downId="kb-num-0"
+              downId={showAdvancedServer ? 'signin-field-server' : 'kb-num-0'}
               className="rounded-lg cursor-pointer"
               onEnter={() => setShowAdvancedServer((prev) => !prev)}
               onClick={() => setShowAdvancedServer((prev) => !prev)}
@@ -294,7 +294,7 @@ export const SignInView: React.FC = () => {
               group="signin-inputs"
               upId="signin-field-password"
               leftId="signin-btn-toggle-server"
-              downId="kb-num-6"
+              downId={showAdvancedServer ? 'signin-field-server' : 'kb-num-6'}
               className="rounded-lg cursor-pointer"
               onEnter={() => setShowPassword((prev) => !prev)}
               onClick={() => setShowPassword((prev) => !prev)}
@@ -323,6 +323,9 @@ export const SignInView: React.FC = () => {
             <Focusable
               focusId="signin-field-server"
               group="signin-inputs"
+              upId="signin-btn-toggle-server"
+              downId="kb-num-0"
+              leftId="signin-btn-demo"
               className="rounded-xl cursor-pointer"
               onEnter={() => setActiveField('server')}
               onClick={() => setActiveField('server')}

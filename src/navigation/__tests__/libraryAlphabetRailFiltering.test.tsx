@@ -5,6 +5,7 @@ import { ServerProvider } from '../../context/ServerContext';
 import { PlayerProvider } from '../../context/PlayerContext';
 import { LibraryView } from '../../views/LibraryView';
 import { ArtistsView } from '../../views/ArtistsView';
+import * as storageModule from '../../services/storage';
 import { MOCK_ALBUMS, MOCK_ARTISTS, MOCK_PLAYLISTS, MOCK_AUDIOBOOKS, MOCK_PODCASTS } from '../../__tests__/fixtures/mockData';
 
 describe('Library Parity, Filtering & Grid Density (Issues #32, #33, #34, #35)', () => {
@@ -194,5 +195,118 @@ describe('Library Parity, Filtering & Grid Density (Issues #32, #33, #34, #35)',
 
     const podcastsGrid = document.querySelector('[aria-label="Podcasts Grid"] .grid-cols-2.sm\\:grid-cols-4.md\\:grid-cols-6.lg\\:grid-cols-8');
     expect(podcastsGrid).not.toBeNull();
+  });
+
+  it('keeps Artists as an in-page tab of LibraryView with AlphabetRail and 8-column grid', async () => {
+    await renderLibrary();
+
+    const artistsTab = document.getElementById('tv-node-library-tab-artists');
+    expect(artistsTab).not.toBeNull();
+    artistsTab?.click();
+    await new Promise((r) => setTimeout(r, 150));
+
+    // Library tabs bar remains visible (still inside LibraryView, not navigated away)
+    expect(document.getElementById('tv-node-library-tab-albums')).not.toBeNull();
+    expect(document.getElementById('tv-node-library-tab-artists')).not.toBeNull();
+
+    // Artists grid and AlphabetRail are rendered inline
+    const artistsSection = document.querySelector('[aria-label="Artists Library"]');
+    expect(artistsSection).not.toBeNull();
+    expect(document.getElementById('tv-node-alpha-Z')).not.toBeNull();
+    expect(document.querySelector('[id^="tv-node-library-artist-"]')).not.toBeNull();
+  });
+
+  it('fetches albums on the fly when selecting a letter beyond the initial page', async () => {
+    const spy = vi.spyOn(storageModule, 'loadServerConfig').mockReturnValue({
+      serverUrl: 'http://localhost:3000',
+      serverConnectionId: '11',
+      demoMode: false,
+      authToken: 'test-token',
+    });
+
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/v1/library/albums?letter=Z')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            { id: 'album-z1', name: 'Zenith Horizon', artist: 'Zeta Band', year: 2024 },
+          ],
+        } as any);
+      }
+      if (url.includes('/api/v1/library/albums')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            { id: 'album-a1', name: 'Aurora', artist: 'Alpha', year: 2023 },
+          ],
+        } as any);
+      }
+      return Promise.resolve({ ok: true, json: async () => [] } as any);
+    });
+    global.fetch = fetchMock;
+
+    try {
+      await renderLibrary();
+      expect(container.textContent).toContain('Aurora');
+
+      const alphaZ = document.getElementById('tv-node-alpha-Z');
+      expect(alphaZ).not.toBeNull();
+      alphaZ?.click();
+
+      await new Promise((r) => setTimeout(r, 300));
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/library/albums?letter=Z'),
+        expect.any(Object)
+      );
+      expect(container.textContent).toContain('Zenith Horizon');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('fetches artists on the fly when selecting a letter beyond the initial page', async () => {
+    const spy = vi.spyOn(storageModule, 'loadServerConfig').mockReturnValue({
+      serverUrl: 'http://localhost:3000',
+      serverConnectionId: '11',
+      demoMode: false,
+      authToken: 'test-token',
+    });
+
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/v1/library/artists?letter=Z')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [{ id: 'artist-z1', name: 'Zeta Collective', album_count: 3 }],
+        } as any);
+      }
+      if (url.includes('/api/v1/library/artists')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [{ id: 'artist-a1', name: 'Alpha Waves', album_count: 2 }],
+        } as any);
+      }
+      return Promise.resolve({ ok: true, json: async () => [] } as any);
+    });
+    global.fetch = fetchMock;
+
+    try {
+      await renderArtists();
+      expect(container.textContent).toContain('Alpha Waves');
+
+      const alphaZ = document.getElementById('tv-node-alpha-Z');
+      expect(alphaZ).not.toBeNull();
+      alphaZ?.click();
+
+      await new Promise((r) => setTimeout(r, 300));
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/library/artists?letter=Z'),
+        expect.any(Object)
+      );
+      expect(container.textContent).toContain('Zeta Collective');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

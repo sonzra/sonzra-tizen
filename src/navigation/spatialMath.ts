@@ -398,7 +398,24 @@ export function findNextFocusableNode(
     }
 
     // Now Playing view: moving left from right panel (queue/lyrics/tabs) returns to transport controls
-    if (activeView === 'now-playing' && (currentGroup === 'now-playing-queue' || currentGroup === 'now-playing-lyrics' || currentGroup === 'now-playing-tabs')) {
+    if (activeView === 'now-playing' && currentGroup === 'now-playing-tabs') {
+      const sameTabToLeft = validCandidates.filter((c) => {
+        if (c.group !== 'now-playing-tabs') return false;
+        const rect = getRect(c.element);
+        return rect.centerX < currentRect.centerX - 4 && Math.abs(rect.centerY - currentRect.centerY) <= 45;
+      });
+      if (sameTabToLeft.length > 0) {
+        return sameTabToLeft.reduce((best, c) => {
+          const dist = currentRect.centerX - getRect(c.element).centerX;
+          const bestDist = currentRect.centerX - getRect(best.element).centerX;
+          return dist < bestDist ? c : best;
+        });
+      }
+      const backBtn = validCandidates.find((c) => c.id === 'np-btn-back');
+      if (backBtn) return backBtn;
+    }
+
+    if (activeView === 'now-playing' && (currentGroup === 'now-playing-queue' || currentGroup === 'now-playing-lyrics')) {
       const sameGroupToLeft = validCandidates.filter((c) => {
         if (c.group !== currentGroup) return false;
         const rect = getRect(c.element);
@@ -495,8 +512,8 @@ export function findNextFocusableNode(
       }
     }
 
-    // Now Playing view: moving right from controls enters tabs or active right panel
-    if (activeView === 'now-playing' && currentGroup === 'now-playing-controls') {
+    // Now Playing view: moving right from header or controls enters tabs or active right panel
+    if (activeView === 'now-playing' && (currentGroup === 'now-playing-controls' || currentGroup === 'now-playing-header')) {
       const tabs = validCandidates.filter((c) => c.group === 'now-playing-tabs');
       if (tabs.length > 0) {
         const lastTabId = lastFocusedByGroup?.get('now-playing-tabs');
@@ -714,6 +731,15 @@ export function findNextFocusableNode(
     // --- NOW PLAYING VIEW ---
     if (activeView === 'now-playing') {
       if (currentGroup === 'now-playing-header') {
+        const tabs = validCandidates.filter((c) => c.group === 'now-playing-tabs');
+        if (tabs.length > 0) {
+          const lastTabId = lastFocusedByGroup?.get('now-playing-tabs');
+          if (lastTabId) {
+            const rememberedTab = tabs.find((t) => t.id === lastTabId);
+            if (rememberedTab) return rememberedTab;
+          }
+          return tabs[0];
+        }
         const scrub = validCandidates.find((c) => c.id === 'np-scrub-bar');
         if (scrub) return scrub;
         const playBtn = validCandidates.find((c) => c.id === 'np-ctrl-play');
@@ -723,15 +749,36 @@ export function findNextFocusableNode(
         const playBtn = validCandidates.find((c) => c.id === 'np-ctrl-play');
         if (playBtn) return playBtn;
       }
+      if (currentGroup === 'now-playing-controls' && current.id !== 'np-scrub-bar') {
+        const controlsBelow = validCandidates.filter(
+          (c) => c.group === 'now-playing-controls' && getRect(c.element).centerY > currentRect.centerY + 12
+        );
+        if (controlsBelow.length > 0) {
+          return controlsBelow.reduce((best, c) => {
+            const dx = Math.abs(getRect(c.element).centerX - currentRect.centerX);
+            const bestDx = Math.abs(getRect(best.element).centerX - currentRect.centerX);
+            return dx < bestDx ? c : best;
+          });
+        }
+        return null;
+      }
       if (currentGroup === 'now-playing-tabs') {
         const queueNodes = validCandidates.filter((c) => c.group === 'now-playing-queue');
-        if (queueNodes.length > 0) return queueNodes[0];
+        if (queueNodes.length > 0) {
+          const lastQId = lastFocusedByGroup?.get('now-playing-queue');
+          const rememberedQ = lastQId ? queueNodes.find((q) => q.id === lastQId) : undefined;
+          return rememberedQ || queueNodes[0];
+        }
         const lyricsNodes = validCandidates.filter((c) => c.group === 'now-playing-lyrics');
         if (lyricsNodes.length > 0) return lyricsNodes[0];
+        const scrub = validCandidates.find((c) => c.id === 'np-scrub-bar');
+        if (scrub) return scrub;
+        const playBtn = validCandidates.find((c) => c.id === 'np-ctrl-play');
+        if (playBtn) return playBtn;
       }
       if (currentGroup === 'now-playing-queue' || currentGroup === 'now-playing-lyrics') {
         const sameGroupNodes = validCandidates.filter((c) => c.group === currentGroup);
-        const below = sameGroupNodes.filter((c) => getRect(c.element).centerY > currentRect.centerY + 4);
+        const below = sameGroupNodes.filter((c) => getRect(c.element).centerY > currentRect.centerY + 24);
         if (below.length > 0) {
           return below.reduce((best, c) => {
             const dist = getRect(c.element).centerY - currentRect.centerY;
@@ -739,6 +786,10 @@ export function findNextFocusableNode(
             return dist < bestDist ? c : best;
           });
         }
+        const scrub = validCandidates.find((c) => c.id === 'np-scrub-bar');
+        if (scrub) return scrub;
+        const playBtn = validCandidates.find((c) => c.id === 'np-ctrl-play');
+        if (playBtn) return playBtn;
         return null;
       }
     }
@@ -925,16 +976,43 @@ export function findNextFocusableNode(
     if (activeView === 'now-playing') {
       if (currentGroup === 'now-playing-controls') {
         if (current.id === 'np-scrub-bar') {
+          const queueNodes = validCandidates.filter((c) => c.group === 'now-playing-queue');
+          if (queueNodes.length > 0) {
+            const lastQId = lastFocusedByGroup?.get('now-playing-queue');
+            const rememberedQ = lastQId ? queueNodes.find((q) => q.id === lastQId) : undefined;
+            return rememberedQ || queueNodes[0];
+          }
+          const lyricsNodes = validCandidates.filter((c) => c.group === 'now-playing-lyrics');
+          if (lyricsNodes.length > 0) return lyricsNodes[0];
+          const tabs = validCandidates.filter((c) => c.group === 'now-playing-tabs');
+          if (tabs.length > 0) {
+            const lastTabId = lastFocusedByGroup?.get('now-playing-tabs');
+            const rememberedTab = lastTabId ? tabs.find((t) => t.id === lastTabId) : undefined;
+            return rememberedTab || tabs[0];
+          }
           const backBtn = validCandidates.find((c) => c.id === 'np-btn-back');
           if (backBtn) return backBtn;
         } else {
+          const controlsAbove = validCandidates.filter(
+            (c) =>
+              c.group === 'now-playing-controls' &&
+              c.id !== 'np-scrub-bar' &&
+              getRect(c.element).centerY < currentRect.centerY - 12
+          );
+          if (controlsAbove.length > 0) {
+            return controlsAbove.reduce((best, c) => {
+              const dx = Math.abs(getRect(c.element).centerX - currentRect.centerX);
+              const bestDx = Math.abs(getRect(best.element).centerX - currentRect.centerX);
+              return dx < bestDx ? c : best;
+            });
+          }
           const scrub = validCandidates.find((c) => c.id === 'np-scrub-bar');
           if (scrub) return scrub;
         }
       }
       if (currentGroup === 'now-playing-queue' || currentGroup === 'now-playing-lyrics') {
         const sameGroupNodes = validCandidates.filter((c) => c.group === currentGroup);
-        const above = sameGroupNodes.filter((c) => getRect(c.element).centerY < currentRect.centerY - 4);
+        const above = sameGroupNodes.filter((c) => getRect(c.element).centerY < currentRect.centerY - 24);
         if (above.length > 0) {
           return above.reduce((best, c) => {
             const dist = currentRect.centerY - getRect(c.element).centerY;
