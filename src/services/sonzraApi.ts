@@ -620,6 +620,63 @@ export class SonzraApiClient {
     return fallback;
   }
 
+  private mapAudiobook(item: any): Audiobook {
+    const durationSec =
+      item.duration_seconds ||
+      item.duration ||
+      (item.RunTimeTicks ? Math.round(item.RunTimeTicks / 10000000) : 3600);
+    const positionSec =
+      item.playback_position_seconds ||
+      item.playbackPositionSeconds ||
+      (item.UserData?.PlaybackPositionTicks ? Math.round(item.UserData.PlaybackPositionTicks / 10000000) : 0);
+    const progressPercent =
+      item.progressPercent ??
+      (durationSec > 0 && positionSec > 0 ? Math.min(100, Math.round((positionSec / durationSec) * 100)) : 0);
+    const chapters = (item.chapters || item.Chapters || []).map((ch: any, idx: number) => ({
+      id: String(ch.id || ch.Id || `ch-${idx + 1}`),
+      title: ch.name || ch.title || ch.Name || `Chapter ${idx + 1}`,
+      startPositionSeconds: ch.start_position_seconds ?? (ch.StartPositionTicks ? Math.round(ch.StartPositionTicks / 10000000) : 0),
+      duration: ch.duration_seconds ?? (ch.RunTimeTicks ? Math.round(ch.RunTimeTicks / 10000000) : 1800),
+    }));
+
+    return {
+      id: String(item.id || item.Id),
+      title: item.name || item.title || item.Name || 'Untitled Audiobook',
+      author: item.author || item.artist || item.AlbumArtist || item.Artists?.[0] || 'Unknown Author',
+      narrator: item.narrator || item.Narrator,
+      duration: durationSec,
+      playbackPositionSeconds: positionSec,
+      progressPercent,
+      year: item.year || item.ProductionYear,
+      artworkUrl: this.resolveUrl(item.artwork_url || item.artworkUrl || item.ArtworkUrl) || './sonzra-mark.svg',
+      audioUrl: this.resolveUrl(item.stream_url || item.audio_url || item.audioUrl),
+      chapters,
+    };
+  }
+
+  private mapPodcast(item: any): PodcastShow {
+    const episodes = (item.episodes || item.tracks || item.Items || []).map((ep: any, idx: number) => ({
+      id: String(ep.id || ep.Id || `ep-${idx + 1}`),
+      title: ep.name || ep.title || ep.Name || `Episode ${idx + 1}`,
+      showTitle: item.name || item.title,
+      description: ep.description || ep.Overview,
+      publishDate: ep.publish_date || ep.PremiereDate?.slice(0, 10),
+      duration: ep.duration_seconds || (ep.RunTimeTicks ? Math.round(ep.RunTimeTicks / 10000000) : 1800),
+      audioUrl: this.resolveUrl(ep.stream_url || ep.audio_url || ep.audioUrl),
+      artworkUrl: this.resolveUrl(ep.artwork_url || item.artwork_url) || './sonzra-mark.svg',
+    }));
+
+    return {
+      id: String(item.id || item.Id),
+      title: item.name || item.title || item.Name || 'Untitled Podcast',
+      author: item.author || item.artist || item.AlbumArtist || item.Artists?.[0] || 'Unknown Creator',
+      artworkUrl: this.resolveUrl(item.artwork_url || item.artworkUrl || item.ArtworkUrl) || './sonzra-mark.svg',
+      description: item.description || item.Overview,
+      episodeCount: item.episode_count || episodes.length,
+      episodes,
+    };
+  }
+
   async fetchAudiobooks(): Promise<Audiobook[]> {
     if (this.config.demoMode) {
       return MOCK_AUDIOBOOKS;
@@ -644,43 +701,35 @@ export class SonzraApiClient {
       if (!items.length) {
         return this.config.demoMode ? MOCK_AUDIOBOOKS : [];
       }
-      return items.map((item: any) => {
-        const durationSec =
-          item.duration_seconds ||
-          item.duration ||
-          (item.RunTimeTicks ? Math.round(item.RunTimeTicks / 10000000) : 3600);
-        const positionSec =
-          item.playback_position_seconds ||
-          item.playbackPositionSeconds ||
-          (item.UserData?.PlaybackPositionTicks ? Math.round(item.UserData.PlaybackPositionTicks / 10000000) : 0);
-        const progressPercent =
-          item.progressPercent ??
-          (durationSec > 0 ? Math.round((positionSec / durationSec) * 100) : 0);
-        const chapters = (item.chapters || item.Chapters || []).map((ch: any, idx: number) => ({
-          id: String(ch.id || ch.Id || `ch-${idx + 1}`),
-          title: ch.name || ch.title || ch.Name || `Chapter ${idx + 1}`,
-          startPositionSeconds: ch.start_position_seconds ?? (ch.StartPositionTicks ? Math.round(ch.StartPositionTicks / 10000000) : 0),
-          duration: ch.duration_seconds ?? (ch.RunTimeTicks ? Math.round(ch.RunTimeTicks / 10000000) : 1800),
-        }));
-
-        return {
-          id: String(item.id || item.Id),
-          title: item.name || item.title || item.Name || 'Untitled Audiobook',
-          author: item.author || item.AlbumArtist || item.Artists?.[0] || 'Unknown Author',
-          narrator: item.narrator || item.Narrator,
-          duration: durationSec,
-          playbackPositionSeconds: positionSec,
-          progressPercent,
-          year: item.year || item.ProductionYear,
-          artworkUrl: this.resolveUrl(item.artwork_url || item.artworkUrl || item.ArtworkUrl) || './sonzra-mark.svg',
-          audioUrl: this.resolveUrl(item.stream_url || item.audio_url || item.audioUrl),
-          chapters,
-        };
-      });
+      return items.map((item: any) => this.mapAudiobook(item));
     } catch (err) {
       console.warn('Failed to fetch audiobooks from server:', err);
       return this.config.demoMode ? MOCK_AUDIOBOOKS : [];
     }
+  }
+
+  async fetchAudiobookDetails(audiobookId: string): Promise<Audiobook | null> {
+    if (this.config.demoMode) {
+      return MOCK_AUDIOBOOKS.find((b) => b.id === audiobookId) || null;
+    }
+    if (!this.config.serverUrl) {
+      return null;
+    }
+    try {
+      const cleanUrl = this.config.serverUrl.replace(/\/$/, '');
+      const response = await fetch(`${cleanUrl}/api/v1/library/items/${audiobookId}`, {
+        headers: {
+          Accept: 'application/json',
+          ...(this.config.authToken ? { Authorization: `Bearer ${this.config.authToken}` } : {}),
+        },
+      });
+      if (response.ok) {
+        return this.mapAudiobook(await response.json());
+      }
+    } catch (err) {
+      console.warn(`Failed to fetch audiobook details ${audiobookId}:`, err);
+    }
+    return null;
   }
 
   async fetchPodcasts(): Promise<PodcastShow[]> {
@@ -707,32 +756,35 @@ export class SonzraApiClient {
       if (!items.length) {
         return this.config.demoMode ? MOCK_PODCASTS : [];
       }
-      return items.map((item: any) => {
-        const episodes = (item.episodes || item.tracks || item.Items || []).map((ep: any, idx: number) => ({
-          id: String(ep.id || ep.Id || `ep-${idx + 1}`),
-          title: ep.name || ep.title || ep.Name || `Episode ${idx + 1}`,
-          showTitle: item.name || item.title,
-          description: ep.description || ep.Overview,
-          publishDate: ep.publish_date || ep.PremiereDate?.slice(0, 10),
-          duration: ep.duration_seconds || (ep.RunTimeTicks ? Math.round(ep.RunTimeTicks / 10000000) : 1800),
-          audioUrl: this.resolveUrl(ep.stream_url || ep.audio_url || ep.audioUrl),
-          artworkUrl: this.resolveUrl(ep.artwork_url || item.artwork_url) || './sonzra-mark.svg',
-        }));
-
-        return {
-          id: String(item.id || item.Id),
-          title: item.name || item.title || item.Name || 'Untitled Podcast',
-          author: item.author || item.AlbumArtist || item.Artists?.[0] || 'Unknown Creator',
-          artworkUrl: this.resolveUrl(item.artwork_url || item.artworkUrl || item.ArtworkUrl) || './sonzra-mark.svg',
-          description: item.description || item.Overview,
-          episodeCount: item.episode_count || episodes.length,
-          episodes,
-        };
-      });
+      return items.map((item: any) => this.mapPodcast(item));
     } catch (err) {
       console.warn('Failed to fetch podcasts from server:', err);
       return this.config.demoMode ? MOCK_PODCASTS : [];
     }
+  }
+
+  async fetchPodcastDetails(podcastId: string): Promise<PodcastShow | null> {
+    if (this.config.demoMode) {
+      return MOCK_PODCASTS.find((p) => p.id === podcastId) || null;
+    }
+    if (!this.config.serverUrl) {
+      return null;
+    }
+    try {
+      const cleanUrl = this.config.serverUrl.replace(/\/$/, '');
+      const response = await fetch(`${cleanUrl}/api/v1/library/items/${podcastId}`, {
+        headers: {
+          Accept: 'application/json',
+          ...(this.config.authToken ? { Authorization: `Bearer ${this.config.authToken}` } : {}),
+        },
+      });
+      if (response.ok) {
+        return this.mapPodcast(await response.json());
+      }
+    } catch (err) {
+      console.warn(`Failed to fetch podcast details ${podcastId}:`, err);
+    }
+    return null;
   }
 
   async fetchArtist(artistId: string): Promise<Artist | null> {

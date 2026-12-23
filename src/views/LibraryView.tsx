@@ -44,8 +44,9 @@ function formatDuration(seconds?: number): string {
 
 export const LibraryView: React.FC = () => {
   const { openAlbum, openArtist, setFocus, libraryTab, setLibraryTab } = useSpatialNav();
-  const { playAlbum, playTrack, playTracks, currentTrack, playbackStatus } = usePlayer();
+  const { playAlbum, playTrack, playTracks, currentTrack, playbackStatus, showToast } = usePlayer();
   const {
+    apiClient,
     albums: serverAlbums,
     artists: serverArtists,
     playlists: serverPlaylists,
@@ -71,6 +72,21 @@ export const LibraryView: React.FC = () => {
   const [isSyncingPlaylists, setIsSyncingPlaylists] = useState<boolean>(false);
   const [selectedAudiobook, setSelectedAudiobook] = useState<Audiobook | null>(null);
   const [selectedPodcast, setSelectedPodcast] = useState<PodcastShow | null>(null);
+
+  useEffect(() => {
+    if (!selectedAudiobook) return;
+    const timer = setTimeout(() => setFocus('audiobook-modal-play'), 50);
+    return () => clearTimeout(timer);
+  }, [selectedAudiobook?.id, setFocus]);
+
+  useEffect(() => {
+    if (!selectedPodcast) return;
+    const firstEp = selectedPodcast.episodes?.[0];
+    const timer = setTimeout(() => {
+      setFocus(firstEp ? `podcast-ep-${firstEp.id}` : 'podcast-modal-close');
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [selectedPodcast?.id, selectedPodcast?.episodes?.length, setFocus]);
 
   const albums = serverAlbums || [];
   const artists = serverArtists || [];
@@ -206,24 +222,58 @@ export const LibraryView: React.FC = () => {
     }
   };
 
-  const handlePlayPlaylist = (playlist: Playlist) => {
+  const handlePlayPlaylist = async (playlist: Playlist) => {
     if (playlist.tracks && playlist.tracks.length > 0) {
       playTracks(playlist.tracks);
       return;
     }
+    try {
+      const details = await apiClient.fetchPlaylistDetails(playlist.id);
+      if (details?.tracks && details.tracks.length > 0) {
+        playTracks(details.tracks);
+        return;
+      }
+      showToast?.({ label: 'Playlist Empty', message: `${playlist.name} has no playable tracks.` });
+    } catch (err) {
+      console.warn('Failed to load playlist tracks:', err);
+      showToast?.({ label: 'Playback Error', message: `Could not load tracks for ${playlist.name}.` });
+    }
+  };
+
+  const handleOpenAudiobook = async (book: Audiobook) => {
+    setSelectedAudiobook(book);
+    if (!book.chapters?.length || !book.audioUrl) {
+      const details = await apiClient.fetchAudiobookDetails(book.id);
+      if (details) {
+        setSelectedAudiobook((prev) =>
+          prev?.id === book.id
+            ? {
+                ...prev,
+                audioUrl: prev.audioUrl || details.audioUrl,
+                chapters: prev.chapters?.length ? prev.chapters : details.chapters,
+              }
+            : prev
+        );
+      }
+    }
+  };
+
+  const handlePlayAudiobook = (audiobook: Audiobook) => {
     playTrack({
-      id: `pl-${playlist.id}-t1`,
-      title: playlist.name,
-      artist: playlist.collaboratorName ? `Curated with ${playlist.collaboratorName}` : 'Playlist',
-      album: playlist.name,
-      duration: playlist.duration || 180,
-      artworkUrl: playlist.artworkUrl,
+      id: audiobook.id,
+      title: audiobook.title,
+      artist: audiobook.author,
+      album: audiobook.title,
+      duration: audiobook.duration,
+      artworkUrl: audiobook.artworkUrl,
+      audioUrl: audiobook.audioUrl,
     });
+    setSelectedAudiobook(null);
   };
 
   const handlePlayAudiobookChapter = (audiobook: Audiobook, chapter: AudiobookChapter) => {
     playTrack({
-      id: `ab-${audiobook.id}-${chapter.id}`,
+      id: audiobook.id,
       title: chapter.title,
       artist: audiobook.author,
       album: audiobook.title,
@@ -234,9 +284,21 @@ export const LibraryView: React.FC = () => {
     setSelectedAudiobook(null);
   };
 
+  const handleOpenPodcast = async (show: PodcastShow) => {
+    setSelectedPodcast(show);
+    if (!show.episodes || show.episodes.length === 0) {
+      const details = await apiClient.fetchPodcastDetails(show.id);
+      if (details?.episodes && details.episodes.length > 0) {
+        setSelectedPodcast((prev) =>
+          prev?.id === show.id ? { ...prev, episodes: details.episodes } : prev
+        );
+      }
+    }
+  };
+
   const handlePlayPodcastEpisode = (podcast: PodcastShow, episode: PodcastEpisode) => {
     playTrack({
-      id: `pod-${podcast.id}-${episode.id}`,
+      id: episode.id,
       title: episode.title,
       artist: podcast.author,
       album: podcast.title,
@@ -731,8 +793,8 @@ export const LibraryView: React.FC = () => {
                     focusId={focusId}
                     group="library-grid"
                     className="rounded-xl cursor-pointer"
-                    onEnter={() => setSelectedAudiobook(book)}
-                    onClick={() => setSelectedAudiobook(book)}
+                    onEnter={() => handleOpenAudiobook(book)}
+                    onClick={() => handleOpenAudiobook(book)}
                   >
                     {({ isFocused }) => (
                       <article
@@ -832,6 +894,29 @@ export const LibraryView: React.FC = () => {
                     </Focusable>
                   </div>
 
+                  <Focusable
+                    focusId="audiobook-modal-play"
+                    group="chapter-list"
+                    className="rounded-xl cursor-pointer"
+                    onEnter={() => handlePlayAudiobook(selectedAudiobook)}
+                    onClick={() => handlePlayAudiobook(selectedAudiobook)}
+                  >
+                    {({ isFocused }) => (
+                      <div
+                        className={`flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl font-bold text-[15px] transition-all cursor-pointer ${
+                          isFocused
+                            ? 'bg-secondary text-on-secondary shadow-[0_0_20px_rgba(73,220,202,0.6)]'
+                            : 'bg-secondary/20 text-secondary border border-secondary/40 hover:bg-secondary/30'
+                        }`}
+                      >
+                        <Play className="w-5 h-5 fill-current" />
+                        <span>
+                          {(selectedAudiobook.playbackPositionSeconds || 0) > 0 ? 'Resume Audiobook' : 'Play Audiobook'}
+                        </span>
+                      </div>
+                    )}
+                  </Focusable>
+
                   <div className="flex flex-col gap-2 overflow-y-auto max-h-[55vh] pr-2">
                     {(selectedAudiobook.chapters || []).map((chapter, idx) => {
                       const focusId = `audiobook-chapter-${chapter.id}`;
@@ -902,8 +987,8 @@ export const LibraryView: React.FC = () => {
                     focusId={focusId}
                     group="library-grid"
                     className="rounded-xl cursor-pointer"
-                    onEnter={() => setSelectedPodcast(show)}
-                    onClick={() => setSelectedPodcast(show)}
+                    onEnter={() => handleOpenPodcast(show)}
+                    onClick={() => handleOpenPodcast(show)}
                   >
                     {({ isFocused }) => (
                       <article
